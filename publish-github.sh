@@ -11,8 +11,23 @@ if ! command -v gh >/dev/null; then
   echo "(или изтегли от https://cli.github.com) и пусни скрипта отново."
   exit 1
 fi
+# Акаунтът е фиксиран — винаги shopifyves-oss (никога друг логнат акаунт)
+OWNER="shopifyves-oss"
 gh auth status >/dev/null 2>&1 || gh auth login --web --git-protocol https --hostname github.com
-OWNER=$(gh api user -q .login)
+CUR=$(gh api user -q .login 2>/dev/null || true)
+if [ "$CUR" != "$OWNER" ]; then
+  echo "→ В момента gh е логнат като '$CUR' — превключвам към $OWNER..."
+  gh auth switch -h github.com -u "$OWNER" >/dev/null 2>&1 || {
+    echo "→ Акаунтът $OWNER не е добавен в gh. Влез с него в браузъра (ще се отвори):"
+    gh auth login --web --git-protocol https --hostname github.com
+  }
+  CUR=$(gh api user -q .login 2>/dev/null || true)
+  if [ "$CUR" != "$OWNER" ]; then
+    echo "ГРЕШКА: gh е логнат като '$CUR', а трябва да е $OWNER. Спирам, нищо не е пушнато."
+    exit 1
+  fi
+fi
+gh auth setup-git >/dev/null 2>&1 || true
 echo "→ GitHub акаунт: $OWNER, repo: $REPO"
 
 # Проверка: .env никога не влиза в repo-то
