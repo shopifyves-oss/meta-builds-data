@@ -3,16 +3,17 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Emblem from '../components/Emblem';
 import { usePrefs } from '../lib/prefs';
-import { AnimatedBar, FadeIn, PressableScale, tap } from '../components/anim';
+import { AnimatedBar, Breathe, FadeIn, PopIn, PressableScale, Shimmer, tap } from '../components/anim';
 import { CLASSES } from '../classes';
 import Icon from '../components/Icon';
 import { ErrorBox, Loading } from '../components/ui';
-import { IndexData, useCdn } from '../data';
+import { IndexData, useCdn, useDungeonImages } from '../data';
+import { Backdrop, Corners, GoldDivider, SectionTitle } from '../components/wow';
 import { charKey, MyChar, useMyChars } from '../lib/myChars';
 import { Image } from 'expo-image';
 import { classBySlug } from '../classes';
 import { t } from '../strings';
-import { alpha, colors, font, radius, space } from '../theme';
+import { alpha, colors, display, font, radius, space } from '../theme';
 
 type Role = 'all' | 'tank' | 'healer' | 'dps';
 
@@ -42,6 +43,7 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
   const [role, setRole] = useState<Role>('all');
   const byId = useMemo(() => new Map((data?.specs || []).map((s) => [s.id, s])), [data]);
   const mine = useMyChars();
+  const dungeonImgs = useDungeonImages();
   const [prefs] = usePrefs();
   const [q, setQ] = useState('');
   // Търсене: по спек, клас или hero tree
@@ -57,25 +59,32 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
     }
     return out.slice(0, 12);
   }, [q, byId]);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }), []);
+  const heroShift = scrollY.interpolate({ inputRange: [-200, 0, 300], outputRange: [-60, 0, 120], extrapolate: 'clamp' });
+  const heroFade = scrollY.interpolate({ inputRange: [0, 260], outputRange: [1, 0.25], extrapolate: 'clamp' });
   const favs = prefs.favorites.map((id) => { const c = CLASSES.find((x) => id.startsWith(x.slug + '-')); const sp = c?.specs.find((x) => id === `${c.slug}-${x.slug}`); return c && sp ? { c, sp } : null; }).filter(Boolean) as { c: (typeof CLASSES)[number]; sp: (typeof CLASSES)[number]['specs'][number] }[];
 
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ paddingBottom: space(12) }}
+    <Animated.ScrollView style={s.screen} contentContainerStyle={{ paddingBottom: space(12) }} onScroll={onScroll} scrollEventThrottle={16}
       refreshControl={<RefreshControl refreshing={loading && !!data} onRefresh={reload} tintColor={colors.muted} />}>
-      <LinearGradient colors={['#1A2236', colors.bg]} style={s.hero}>
-        <Glow />
-        <View style={s.topRow}>
-          <Emblem size={44} />
+      <View style={s.hero}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateY: heroShift }] }]}>
+          <Backdrop images={dungeonImgs} height={520} opacity={0.85} />
+          <Glow />
+        </Animated.View>
+        <Animated.View style={[s.topRow, { opacity: heroFade }]}>
+          <Breathe min={0.96} max={1.05}><Emblem size={46} /></Breathe>
           <View style={{ flex: 1, marginLeft: space(3) }}>
             <Text style={s.season}>{t.season}</Text>
             <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit>{t.appName}</Text>
           </View>
           <PressableScale onPress={onSettings} style={s.gear}><Text style={s.gearText}>⚙</Text></PressableScale>
-        </View>
+        </Animated.View>
         <Text style={s.tagline}>{t.appTagline}</Text>
         {data ? <Text style={s.updated}>● {t.updated} {t.ago(hoursSince(data.generatedAt))} · {data.region.toUpperCase()}</Text> : null}
         <PressableScale onPress={() => onCharacter()} style={s.charCta}>
-          <LinearGradient colors={[alpha(colors.gold, 0.22), alpha(colors.gold, 0.06)]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.charCtaInner}>
+          <LinearGradient colors={['rgba(40,30,12,0.92)', 'rgba(16,14,10,0.88)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.charCtaInner}>
             <Text style={s.charCtaIcon}>⚔</Text>
             <View style={{ flex: 1 }}>
               <Text style={s.charCtaTitle}>Check my character</Text>
@@ -83,6 +92,7 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
             </View>
             <Text style={s.charCtaArrow}>›</Text>
           </LinearGradient>
+          <Corners size={18} />
         </PressableScale>
         <View style={s.search}>
           <Text style={s.searchIcon}>⌕</Text>
@@ -97,7 +107,8 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
             </Pressable>
           ))}
         </View>
-      </LinearGradient>
+        <GoldDivider style={{ marginTop: space(5) }} />
+      </View>
 
       {q.trim().length >= 2 ? (
         <FadeIn key={`q-${q}`} style={{ paddingHorizontal: space(4), marginBottom: space(4) }}>
@@ -119,8 +130,8 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
       ) : null}
 
       {!q && favs.length ? (
-        <View style={{ marginBottom: space(4) }}>
-          <Text style={s.sectionTitle}>★ Favorite specs</Text>
+        <FadeIn delay={80} style={{ marginBottom: space(4) }}>
+          <SectionTitle title="Favorite specs" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space(4) }}>
             {favs.map(({ c, sp }) => {
               const d = byId.get(`${c.slug}-${sp.slug}`);
@@ -136,12 +147,12 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
               );
             })}
           </ScrollView>
-        </View>
+        </FadeIn>
       ) : null}
 
       {!q && mine.length ? (
-        <View style={{ marginBottom: space(4) }}>
-          <Text style={s.sectionTitle}>My characters</Text>
+        <FadeIn delay={140} style={{ marginBottom: space(4) }}>
+          <SectionTitle title="My characters" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space(4) }}>
             {mine.map((c) => {
               const col = classBySlug(c.cls)?.color ?? colors.gold;
@@ -149,6 +160,13 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
               const changed = !!(sig && c.metaSig && sig !== c.metaSig);
               return (
                 <PressableScale key={charKey(c)} onPress={() => onCharacter(c)} style={[s.myCard, { borderColor: alpha(col, 0.45), shadowColor: col }]}>
+                  {c.thumb ? (
+                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.lg, overflow: 'hidden' }]}>
+                      <Image source={{ uri: c.thumb.replace('-avatar.jpg', '-inset.jpg') }} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
+                      <LinearGradient colors={['rgba(7,9,14,0.35)', 'rgba(7,9,14,0.92)']} style={StyleSheet.absoluteFill} />
+                    </View>
+                  ) : null}
+                  <Corners size={14} color={col} />
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     {c.thumb ? <Image source={{ uri: c.thumb }} style={s.myThumb} /> : <View style={[s.myThumb, { backgroundColor: colors.surface2 }]} />}
                     <View style={{ marginLeft: space(2), flex: 1 }}>
@@ -165,29 +183,34 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
               );
             })}
           </ScrollView>
-        </View>
+        </FadeIn>
       ) : null}
 
       {!q && data ? (
-        <View style={{ marginBottom: space(4) }}>
-          <Text style={s.sectionTitle}>This week</Text>
+        <FadeIn delay={200} style={{ marginBottom: space(4) }}>
+          <SectionTitle title="This week" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space(4) }}>
+            <PopIn delay={220}>
             <PressableScale onPress={onTierList} style={[s.shift, s.tierTile]}>
               <LinearGradient colors={[alpha(colors.gold, 0.25), alpha(colors.gold, 0.04)]} style={StyleSheet.absoluteFill} />
+              <Shimmer width={150} opacity={0.14} borderRadius={radius.lg} />
               <View style={s.tierLetters}>
                 {['S', 'A', 'B'].map((l, i) => <Text key={l} style={[s.tierLetter, { color: ['#FF8000', '#A335EE', '#0070DD'][i] }]}>{l}</Text>)}
               </View>
               <Text style={s.shiftTitle}>Tier list</Text>
               <Text style={s.shiftSub}>Strongest specs in M+ & Shuffle</Text>
             </PressableScale>
-            {(data.shifts || []).map((sh) => {
+            </PopIn>
+            {(data.shifts || []).map((sh, si) => {
               const c = CLASSES.find((x) => sh.id.startsWith(x.slug + '-'));
               const sp = c?.specs.find((x) => sh.id === `${c.slug}-${x.slug}`);
               if (!c || !sp) return null;
               const d = byId.get(sh.id);
               const up = (sh.lead?.delta ?? sh.hero?.delta ?? 0) > 0;
               return (
-                <PressableScale key={`${sh.id}-${sh.mode}`} onPress={() => onOpen(c.slug, sp.slug)} style={[s.shift, { borderColor: alpha(c.color, 0.4) }]}>
+                <PopIn key={`${sh.id}-${sh.mode}`} delay={280 + Math.min(si, 6) * 70}>
+                <PressableScale onPress={() => onOpen(c.slug, sp.slug)} style={[s.shift, { borderColor: alpha(c.color, 0.4) }]}>
+                  <LinearGradient colors={[alpha(c.color, 0.14), 'transparent']} style={StyleSheet.absoluteFill} />
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <Icon name={d?.icon} size={30} border={c.color} fallback={sp.name} />
                     <Text style={s.shiftMode}>{sh.mode === 'mplus' ? 'M+' : 'SHUFFLE'}</Text>
@@ -201,24 +224,28 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
                     <Text style={s.shiftSub} numberOfLines={2}>{sh.hero.name} <Text style={{ color: sh.hero.delta > 0 ? colors.good : colors.bad, fontWeight: '800' }}>{sh.hero.delta > 0 ? '▲' : '▼'} {Math.abs(Math.round(sh.hero.delta))}%</Text></Text>
                   ) : null}
                 </PressableScale>
+                </PopIn>
               );
             })}
           </ScrollView>
-        </View>
+        </FadeIn>
       ) : null}
 
       {!data && loading ? <Loading /> : null}
       {!data && error ? <ErrorBox message={error} onRetry={reload} /> : null}
 
       {data && !q ? (
-        <View style={{ paddingHorizontal: space(4) }}>
+        <View>
+          <SectionTitle title="Classes" />
+          <View style={{ paddingHorizontal: space(4) }}>
           {CLASSES.map((c, ci) => {
             const specs = c.specs.filter((sp) => role === 'all' || sp.role === role);
             if (!specs.length) return null;
             const any = byId.get(`${c.slug}-${c.specs[0].slug}`) || c.specs.map((sp) => byId.get(`${c.slug}-${sp.slug}`)).find(Boolean);
             return (
               <FadeIn key={`${c.slug}-${role}`} delay={Math.min(ci, 8) * 45} style={[s.classCard, { borderColor: alpha(c.color, 0.25) }]}>
-                <LinearGradient colors={[alpha(c.color, 0.16), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.classHead}>
+                <Corners size={16} color={c.color} />
+                <LinearGradient colors={[alpha(c.color, 0.22), 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.classHead}>
                   <Icon name={any?.classIcon} size={30} round border={c.color} fallback={c.name} />
                   <Text style={[s.className, { color: c.color }]}>{c.name}</Text>
                 </LinearGradient>
@@ -248,39 +275,40 @@ export default function HomeScreen({ onOpen, onCharacter, onSettings, onTierList
             );
           })}
           <Text style={s.attr}>{t.attribution}</Text>
+          </View>
         </View>
       ) : null}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  hero: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(5), overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: 'transparent' },
+  hero: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(3), overflow: 'hidden' },
   season: { color: colors.gold, fontSize: font.tiny, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '700' },
-  title: { color: colors.text, fontSize: 30, fontWeight: '900', marginTop: 2, letterSpacing: -0.8, textShadowColor: alpha(colors.gold, 0.35), textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } },
-  tagline: { color: colors.muted, fontSize: font.body, marginTop: space(1) },
+  title: { color: colors.text, fontSize: 27, fontFamily: display.black, marginTop: 2, letterSpacing: 0.3, textShadowColor: alpha(colors.gold, 0.35), textShadowRadius: 18, textShadowOffset: { width: 0, height: 0 } },
+  tagline: { color: '#C9CEDA', fontSize: font.body, marginTop: space(1), textShadowColor: 'rgba(0,0,0,0.9)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   updated: { color: colors.good, fontSize: font.tiny, marginTop: space(3) },
   roles: { flexDirection: 'row', marginTop: space(5) },
-  charCta: { marginTop: space(5), borderRadius: radius.lg, borderWidth: 1, borderColor: alpha(colors.gold, 0.45), overflow: 'hidden' },
-  charCtaInner: { flexDirection: 'row', alignItems: 'center', padding: space(4) },
+  charCta: { marginTop: space(5), borderRadius: radius.md, borderWidth: 1, borderColor: alpha(colors.gold, 0.55) },
+  charCtaInner: { flexDirection: 'row', alignItems: 'center', padding: space(4), borderRadius: radius.md },
   charCtaIcon: { color: colors.gold, fontSize: 24, marginRight: space(3) },
-  charCtaTitle: { color: colors.text, fontSize: font.h3, fontWeight: '800' },
+  charCtaTitle: { color: '#F1E2BC', fontSize: font.h3 + 1, fontFamily: display.bold, letterSpacing: 0.4 },
   charCtaSub: { color: colors.muted, fontSize: font.small, marginTop: 2 },
   charCtaArrow: { color: colors.gold, fontSize: 28, fontWeight: '300' },
-  role: { paddingVertical: space(2), paddingHorizontal: space(4), borderRadius: 999, borderWidth: 1, borderColor: colors.border, marginRight: space(2), backgroundColor: colors.surface },
+  role: { paddingVertical: space(2), paddingHorizontal: space(4), borderRadius: 999, borderWidth: 1, borderColor: '#3A3324', marginRight: space(2), backgroundColor: 'rgba(10,12,18,0.85)' },
   roleOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   roleText: { color: colors.muted, fontSize: font.small, fontWeight: '700' },
-  classCard: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, marginBottom: space(3), overflow: 'hidden' },
+  classCard: { backgroundColor: 'rgba(14,17,25,0.9)', borderRadius: radius.md, borderWidth: 1, marginBottom: space(3), overflow: 'hidden' },
   classHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(3), paddingVertical: space(3) },
-  className: { fontSize: font.h3, fontWeight: '800', marginLeft: space(3), letterSpacing: 0.3 },
+  className: { fontSize: font.h3 + 1, fontFamily: display.bold, marginLeft: space(3), letterSpacing: 0.6 },
   specGrid: { paddingHorizontal: space(2), paddingBottom: space(2) },
   spec: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(2) + 2, paddingHorizontal: space(2), borderRadius: radius.md },
   specName: { color: colors.text, fontSize: font.body, fontWeight: '700' },
   specSub: { color: colors.muted, fontSize: font.tiny, marginTop: 2 },
   roleTag: { color: colors.faint, fontSize: font.tiny, fontWeight: '700', letterSpacing: 1 },
-  sectionTitle: { color: colors.text, fontSize: font.h3, fontWeight: '800', paddingHorizontal: space(4), marginBottom: space(3) },
-  myCard: { width: 176, backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginRight: space(3), shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  sectionTitle: { color: colors.text, fontSize: font.h3 + 1, fontFamily: display.bold, letterSpacing: 0.5, paddingHorizontal: space(4), marginBottom: space(3) },
+  myCard: { width: 176, backgroundColor: 'rgba(14,17,25,0.9)', borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginRight: space(3), shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   myThumb: { width: 36, height: 36, borderRadius: 8 },
   myName: { color: colors.text, fontSize: font.body, fontWeight: '800' },
   mySpec: { fontSize: font.tiny, fontWeight: '700', marginTop: 1 },
@@ -294,16 +322,16 @@ const s = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center' },
   gear: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: alpha(colors.surface, 0.8), alignItems: 'center', justifyContent: 'center' },
   gearText: { color: colors.text, fontSize: 18 },
-  search: { flexDirection: 'row', alignItems: 'center', marginTop: space(4), backgroundColor: alpha(colors.surface, 0.9), borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space(3) },
+  search: { flexDirection: 'row', alignItems: 'center', marginTop: space(4), backgroundColor: 'rgba(10,12,18,0.85)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space(3) },
   searchIcon: { color: colors.faint, fontSize: 18, marginRight: space(2) },
   searchInput: { flex: 1, color: colors.text, fontSize: font.body, paddingVertical: space(3), backgroundColor: 'transparent' },
   searchClear: { color: colors.faint, fontSize: 14, paddingLeft: space(2) },
   result: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.md, padding: space(3), marginBottom: space(2) },
-  fav: { width: 132, backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginRight: space(3), overflow: 'hidden', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  fav: { width: 132, backgroundColor: 'rgba(14,17,25,0.9)', borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginRight: space(3), overflow: 'hidden', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   favName: { color: colors.text, fontSize: font.body, fontWeight: '800', marginTop: space(2) },
   favClass: { fontSize: font.tiny, fontWeight: '700' },
   favHero: { color: colors.muted, fontSize: font.tiny, marginTop: space(1) },
-  shift: { width: 150, minHeight: 116, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(3), marginRight: space(3), overflow: 'hidden' },
+  shift: { width: 150, minHeight: 116, backgroundColor: 'rgba(14,17,25,0.9)', borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(3), marginRight: space(3), overflow: 'hidden' },
   tierTile: { borderColor: alpha(colors.gold, 0.5) },
   tierLetters: { flexDirection: 'row' },
   tierLetter: { fontSize: 22, fontWeight: '900', marginRight: space(2) },

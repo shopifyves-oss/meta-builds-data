@@ -13,7 +13,9 @@ import { charKey, removeChar, saveChar, updateCharIfSaved, useMyChars } from '..
 import { checkGear, rioQuality, RioItem } from '../lib/compare';
 import { ClassInfo, decodeLoadout, detectHero } from '../lib/talentString';
 import { slotNames, slotOrder, t } from '../strings';
-import { alpha, colors, font, quality, radius, space } from '../theme';
+import { alpha, colors, font, quality, radius, space, display } from '../theme';
+import { Backdrop, Corners } from '../components/wow';
+import { useDungeonImages } from '../data';
 
 type Region = 'us' | 'eu';
 type Profile = {
@@ -26,6 +28,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-
 const LAST = 'lastCharacter';
 
 export default function CharacterScreen({ onBack, onOpenSpec, initial, onSearched }: { onBack: () => void; onOpenSpec: (cls: string, spec: string) => void; initial?: { region: string; realm: string; name: string }; onSearched?: (who: { region: string; realm: string; name: string }) => void }) {
+  const imgs = useDungeonImages('character');
   const [region, setRegion] = useState<Region>('us');
   const [realm, setRealm] = useState('');
   const [name, setName] = useState('');
@@ -56,7 +59,8 @@ export default function CharacterScreen({ onBack, onOpenSpec, initial, onSearche
 
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ paddingBottom: space(12) }} keyboardShouldPersistTaps="handled">
-      <LinearGradient colors={['#1A2236', colors.bg]} style={s.hero}>
+      <LinearGradient colors={['rgba(7,9,14,0)', 'rgba(7,9,14,0)']} style={[s.hero, { overflow: 'hidden' }]}>
+        <Backdrop images={imgs} height={380} opacity={0.7} />
         <Pressable onPress={onBack} hitSlop={12}><Text style={s.back}>‹ {t.back}</Text></Pressable>
         <Text style={s.kicker}>Check my character</Text>
         <Text style={s.title}>How close are you to the meta?</Text>
@@ -108,7 +112,15 @@ function Report({ profile: p, region, realmInput, onOpenSpec }: { profile: Profi
 
   return (
     <FadeIn style={{ padding: space(4) }}>
-      <View style={[s.charCard, { borderColor: alpha(accent, 0.4) }]}>
+      <View style={[s.charCard, { borderColor: alpha(accent, 0.55) }]}>
+        {p.thumbnail_url ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.md, overflow: 'hidden' }]}>
+            <Image source={{ uri: p.thumbnail_url.replace('-avatar.jpg', '-main.jpg') }} style={s.render} contentFit="cover" contentPosition="top" transition={400} />
+            <LinearGradient colors={['rgba(7,9,14,0.95)', 'rgba(7,9,14,0.55)', 'rgba(7,9,14,0.1)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['transparent', alpha(accent, 0.25)]} style={StyleSheet.absoluteFill} />
+          </View>
+        ) : null}
+        <Corners size={20} color={accent} />
         {p.thumbnail_url ? <Image source={{ uri: p.thumbnail_url }} style={s.avatar} /> : <View style={[s.avatar, { backgroundColor: colors.surface2 }]} />}
         <View style={{ flex: 1, marginLeft: space(3) }}>
           <Text style={s.charName}>{p.name}</Text>
@@ -172,17 +184,18 @@ function Report({ profile: p, region, realmInput, onOpenSpec }: { profile: Profi
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1, backgroundColor: 'transparent' },
   hero: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(5) },
   back: { color: colors.muted, fontSize: font.body, marginBottom: space(4) },
   kicker: { color: colors.gold, fontSize: font.tiny, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '800' },
-  title: { color: colors.text, fontSize: 26, fontWeight: '800', marginTop: space(1), letterSpacing: -0.3 },
+  title: { color: colors.text, fontSize: 26, fontFamily: display.black, marginTop: space(1), letterSpacing: 0.3 },
   input: { marginTop: space(3), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space(4), paddingVertical: space(3), color: colors.text, fontSize: font.body },
   searchBtn: { marginTop: space(4), backgroundColor: colors.gold, borderRadius: radius.md, paddingVertical: space(3) + 3, alignItems: 'center', shadowColor: colors.gold, shadowOpacity: 0.5, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   searchText: { color: '#14110A', fontWeight: '800', fontSize: font.body },
   error: { color: colors.bad, fontSize: font.small, marginTop: space(3) },
-  charCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginBottom: space(3) },
-  avatar: { width: 56, height: 56, borderRadius: 10 },
+  charCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(14,17,25,0.92)', borderWidth: 1, borderRadius: radius.md, padding: space(4), minHeight: 118, marginBottom: space(3) },
+  avatar: { width: 56, height: 56, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(233,196,106,0.6)' },
+  render: { position: 'absolute', right: -40, top: -30, width: 340, height: 255, opacity: 0.9 },
   charName: { color: colors.text, fontSize: font.h2, fontWeight: '800' },
   charSpec: { fontSize: font.small, fontWeight: '700', marginTop: 1 },
   charRealm: { color: colors.muted, fontSize: font.tiny, marginTop: 2 },

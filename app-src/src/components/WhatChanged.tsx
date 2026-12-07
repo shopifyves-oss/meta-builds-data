@@ -2,21 +2,28 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MetaChanges, TalentMove } from '../data';
 import Icon from './Icon';
-import { PressableScale } from './anim';
+import { AnimatedBar, FadeIn, PressableScale } from './anim';
+import { Corners } from './wow';
 import { alpha, colors, font, radius, space } from '../theme';
 
 const fmtDelta = (d: number) => `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d))}`;
 const fmtDate = (iso: string) => new Date(iso + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
-function Move({ m }: { m: TalentMove }) {
+function Move({ m, i }: { m: TalentMove; i: number }) {
   const up = m.delta > 0;
+  const col = up ? colors.good : colors.bad;
   return (
-    <View style={s.move}>
-      <Icon name={m.icon} size={26} fallback={m.name} border={up ? colors.good : colors.bad} />
-      <Text style={s.moveName} numberOfLines={1}>{m.name}{m.rank > 1 ? ` (${m.rank})` : ''}</Text>
-      <Text style={s.movePct}>{Math.round(m.pct)}%</Text>
-      <Text style={[s.moveDelta, { color: up ? colors.good : colors.bad }]}>{fmtDelta(m.delta)}</Text>
-    </View>
+    <FadeIn delay={80 + i * 60} dx={up ? -14 : 14} dy={0} style={s.move}>
+      <Icon name={m.icon} size={28} fallback={m.name} border={col} />
+      <View style={{ flex: 1, marginLeft: space(3) }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+          <Text style={s.moveName} numberOfLines={1}>{m.name}{m.rank > 1 ? ` (${m.rank})` : ''}</Text>
+          <Text style={s.movePct}>{Math.round(m.pct)}%</Text>
+          <Text style={[s.moveDelta, { color: col }]}>{fmtDelta(m.delta)}</Text>
+        </View>
+        <View style={{ marginTop: 4 }}><AnimatedBar pct={Math.min(100, Math.abs(m.delta) * 2.5)} color={col} height={3} delay={160 + i * 60} opacity={0.8} /></View>
+      </View>
+    </FadeIn>
   );
 }
 
@@ -37,7 +44,8 @@ export default function WhatChanged({ ch, accent, metricLabel }: { ch?: MetaChan
   const shown = open ? moves : moves.slice(0, 4);
   const quiet = !ch.topChanged && !heroMoves.length && !moves.length;
   return (
-    <View style={[s.card, { borderColor: alpha(accent, 0.35) }]}>
+    <View style={[s.card, { borderColor: alpha(accent, 0.45) }]}>
+      <Corners size={18} color={accent} />
       <View style={s.head}>
         <Text style={s.kicker}>WHAT CHANGED</Text>
         <Text style={s.since}>since {fmtDate(ch.since)} · {ch.days}d</Text>
@@ -56,7 +64,7 @@ export default function WhatChanged({ ch, accent, metricLabel }: { ch?: MetaChan
           ))}
         </View>
       ) : null}
-      {shown.map((m) => <Move key={`${m.id}:${m.rank}`} m={m} />)}
+      {shown.map((m, i) => <Move key={`${m.id}:${m.rank}`} m={m} i={i} />)}
       {moves.length > 4 ? (
         <PressableScale onPress={() => setOpen(!open)} style={s.more}><Text style={[s.moreText, { color: accent }]}>{open ? 'Show less' : `Show all ${moves.length}`}</Text></PressableScale>
       ) : null}
@@ -68,7 +76,7 @@ export default function WhatChanged({ ch, accent, metricLabel }: { ch?: MetaChan
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space(4), marginBottom: space(4) },
+  card: { backgroundColor: 'rgba(14,17,25,0.9)', borderWidth: 1, borderRadius: radius.md, padding: space(4), marginBottom: space(4) },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space(2) },
   kicker: { color: colors.gold, fontSize: font.tiny, fontWeight: '800', letterSpacing: 1.5 },
   since: { color: colors.faint, fontSize: font.tiny },
@@ -79,7 +87,7 @@ const s = StyleSheet.create({
   heroName: { color: colors.text, fontSize: font.small, fontWeight: '700' },
   heroPct: { color: colors.muted, fontSize: font.tiny, marginTop: 1, fontVariant: ['tabular-nums'] },
   move: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(1) + 1 },
-  moveName: { flex: 1, color: colors.text, fontSize: font.small, marginLeft: space(3) },
+  moveName: { flex: 1, color: colors.text, fontSize: font.small, fontWeight: '600' },
   movePct: { color: colors.muted, fontSize: font.small, width: 44, textAlign: 'right', fontVariant: ['tabular-nums'] },
   moveDelta: { fontSize: font.small, fontWeight: '800', width: 52, textAlign: 'right', fontVariant: ['tabular-nums'] },
   more: { alignSelf: 'flex-start', marginTop: space(2) },

@@ -119,7 +119,8 @@ const write = (rel, obj) => { const s = JSON.stringify(obj); fs.writeFileSync(pa
 
 // Кратък подпис на мета билда (най-популярния hero tree + препоръчания string) → приложението разбира кога метата се е сменила
 const sig = (b) => { if (!b) return undefined; const core = b.talents.filter((t) => t.pct >= 50).map((t) => `${t.id}:${t.rank}`).sort().join(','); const str = `${b.heroTree}|${core}`; let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-const index = { version: 1, generatedAt: new Date().toISOString(), region: opt.region, specs: [], tiers, shifts };
+const dungeons = readJson(path.join(CACHE, 'dungeons.json'), []);
+const index = { version: 1, generatedAt: new Date().toISOString(), region: opt.region, specs: [], tiers, shifts, dungeons };
 for (const s of Object.values(specs)) {
   const icon = media.spec[s.specId] || undefined;
   write(`specs/${s.id}.json`, { ...s, icon, classIcon: media.cls[s.classId] || undefined, hasTree: !!trees[s.specId] });

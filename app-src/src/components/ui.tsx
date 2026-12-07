@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { AnimatedBar, PressableScale, SkeletonCards, tap } from './anim';
-import { colors, font, radius, space } from '../theme';
+import { colors, display, font, radius, space } from '../theme';
 import Icon from './Icon';
+import { Panel } from './wow';
 
 export function Card({ title, hint, children, style, right }: { title?: string; hint?: string; children: React.ReactNode; style?: ViewStyle; right?: React.ReactNode }) {
   return (
-    <View style={[s.card, style]}>
+    <Panel style={style}>
       {title ? (
         <View style={s.cardHead}>
           <View style={{ flex: 1 }}>
@@ -17,7 +18,7 @@ export function Card({ title, hint, children, style, right }: { title?: string; 
         </View>
       ) : null}
       {children}
-    </View>
+    </Panel>
   );
 }
 
@@ -85,16 +86,32 @@ export function Segmented<T extends string>({ options, value, onChange, accent }
 }
 
 export function Tabs<T extends string>({ options, value, onChange, accent }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; accent: string }) {
+  // Подчертаването се плъзга между табовете
+  const lay = useRef<Record<string, { x: number; w: number }>>({}).current;
+  const x = useRef(new Animated.Value(0)).current;
+  const w = useRef(new Animated.Value(0)).current;
+  const [ready, setReady] = useState(false);
+  const move = (k: string, animate: boolean) => {
+    const l = lay[k]; if (!l) return;
+    if (!animate) { x.setValue(l.x); w.setValue(l.w); return; }
+    Animated.parallel([
+      Animated.spring(x, { toValue: l.x, useNativeDriver: false, speed: 16, bounciness: 6 }),
+      Animated.spring(w, { toValue: l.w, useNativeDriver: false, speed: 16, bounciness: 6 }),
+    ]).start();
+  };
+  useEffect(() => { move(value, ready); }, [value, ready]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: colors.bg }} contentContainerStyle={s.tabs}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: 'transparent' }} contentContainerStyle={s.tabs}>
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} onPress={() => { if (!on) { tap(); onChange(o.value); } }} style={[s.tab, on && { borderBottomColor: accent }]}>
-            <Text style={[s.tabText, on && { color: colors.text, fontWeight: '600' }]}>{o.label}</Text>
+          <Pressable key={o.value} onPress={() => { if (!on) { tap(); onChange(o.value); } }} style={s.tab}
+            onLayout={(e) => { lay[o.value] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; if (o.value === value && !ready) { move(value, false); setReady(true); } }}>
+            <Text style={[s.tabText, on && { color: colors.text, fontWeight: '700' }]}>{o.label}</Text>
           </Pressable>
         );
       })}
+      <Animated.View pointerEvents="none" style={[s.tabLine, { backgroundColor: accent, shadowColor: accent, left: x, width: w, opacity: ready ? 1 : 0 }]} />
     </ScrollView>
   );
 }
@@ -114,7 +131,7 @@ export const fmtPct = (p: number) => `${p >= 10 || p === 0 ? Math.round(p) : p.t
 const s = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, borderTopColor: '#2F3850', padding: space(4), marginBottom: space(3), shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: space(3) },
-  cardTitle: { color: colors.text, fontSize: font.h3, fontWeight: '700' },
+  cardTitle: { color: '#F1E2BC', fontSize: font.h3 + 1, fontFamily: display.bold, letterSpacing: 0.5 },
   cardHint: { color: colors.muted, fontSize: font.small, marginTop: 2 },
   row: { marginBottom: space(3) },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', marginBottom: 5 },
@@ -123,14 +140,15 @@ const s = StyleSheet.create({
   rowPct: { color: colors.muted, fontSize: font.small, fontVariant: ['tabular-nums'], minWidth: 36, textAlign: 'right' },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surface2, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },
-  seg: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: colors.border },
+  seg: { flexDirection: 'row', backgroundColor: 'rgba(17,21,31,0.85)', borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: colors.border },
   segItem: { flex: 1, paddingVertical: space(2) + 1, borderRadius: radius.sm, alignItems: 'center' },
   segThumb: { position: 'absolute', top: 3, left: 3, bottom: 3, borderRadius: radius.sm, backgroundColor: colors.surface2, borderWidth: 1, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
   segText: { color: colors.muted, fontSize: font.body },
-  tabs: { paddingHorizontal: space(4), borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.bg, flexGrow: 1 },
-  tab: { paddingVertical: space(3), marginRight: space(5), borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
+  tabs: { paddingHorizontal: space(4), borderBottomWidth: 1, borderBottomColor: 'rgba(233,196,106,0.22)', flexGrow: 1 },
+  tab: { paddingVertical: space(3), marginRight: space(5) },
+  tabLine: { position: 'absolute', bottom: -1, height: 3, borderRadius: 2, shadowOpacity: 0.8, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
   tabText: { color: colors.muted, fontSize: font.body },
-  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: space(2), paddingHorizontal: space(3), marginRight: space(2), flexDirection: 'row', alignItems: 'center' },
+  chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: 'rgba(17,21,31,0.85)', borderRadius: radius.md, paddingVertical: space(2), paddingHorizontal: space(3), marginRight: space(2), flexDirection: 'row', alignItems: 'center' },
   chipText: { color: colors.muted, fontSize: font.body, fontWeight: '600' },
   chipSub: { color: colors.faint, fontSize: font.small, marginLeft: space(2), fontVariant: ['tabular-nums'] },
 });

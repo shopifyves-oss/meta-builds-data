@@ -1,4 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
+import { useFonts, Cinzel_700Bold, Cinzel_900Black } from '@expo-google-fonts/cinzel';
 import React, { useState } from 'react';
 import { BackHandler } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -13,9 +15,16 @@ import { colors } from './src/theme';
 import { FadeIn } from './src/components/anim';
 import { setPrefs, usePrefs } from './src/lib/prefs';
 import ErrorBoundary from './src/components/ErrorBoundary';
+import { View } from 'react-native';
+import { AppBackground } from './src/components/wow';
 import { initCrashReporting } from './src/lib/crash';
 
 initCrashReporting();
+SplashScreen.preventAutoHideAsync().catch(() => {});
+try { SplashScreen.setOptions({ fade: true, duration: 400 }); } catch {}
+
+// Дълбочина на екрана → посока на прехода (напред = отдясно, назад = отляво)
+const DEPTH: Record<string, number> = { home: 0, intro: 0, about: 1, tiers: 1, character: 1, spec: 2 };
 
 type Who = { region: string; realm: string; name: string };
 type Route =
@@ -29,6 +38,13 @@ type Route =
 export default function App() {
   const [route, setRoute] = useState<Route>({ name: 'home' });
   const [prefs, prefsReady] = usePrefs();
+  const [fontsLoaded, fontError] = useFonts({ Cinzel_700Bold, Cinzel_900Black });
+  const ready = prefsReady && (fontsLoaded || !!fontError);
+  React.useEffect(() => { if (ready) SplashScreen.hideAsync().catch(() => {}); }, [ready]);
+  const prevDepth = React.useRef(0);
+  const depth = DEPTH[route.name] ?? 1;
+  const dir = depth > prevDepth.current ? 1 : depth < prevDepth.current ? -1 : 0;
+  React.useEffect(() => { prevDepth.current = depth; }, [depth]);
   const lastWho = React.useRef<Who | undefined>(undefined);
   if (route.name === 'character' && route.who) lastWho.current = route.who;
   const showIntro = prefsReady && (!prefs.onboarded || route.name === 'intro');
@@ -45,15 +61,17 @@ export default function App() {
   const key = route.name === 'spec' ? `spec-${route.cls}-${route.spec}` : route.name;
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'left', 'right']}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <AppBackground />
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
         <StatusBar style="light" />
-        {!prefsReady ? null : showIntro ? (
+        {!ready ? null : showIntro ? (
           <OnboardingScreen onDone={() => setRoute({ name: 'home' })} />
         ) : (
           <>
             <OfflineBanner />
             <ErrorBoundary key={key} onReset={() => setRoute({ name: 'home' })}>
-            <FadeIn key={key} dy={14} style={{ flex: 1 }}>
+            <FadeIn key={key} dy={dir === 0 ? 12 : 0} dx={dir * 36} duration={280} style={{ flex: 1 }}>
               {route.name === 'home' ? (
                 <HomeScreen
                   onOpen={(cls, spec) => setRoute({ name: 'spec', cls, spec })}
@@ -77,6 +95,7 @@ export default function App() {
           </>
         )}
       </SafeAreaView>
+      </View>
     </SafeAreaProvider>
   );
 }

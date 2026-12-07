@@ -1,6 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, StyleProp, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, StyleProp, StyleSheet, Text, TextStyle, View, ViewStyle } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import { colors, radius } from '../theme';
 import { getPrefsSync } from '../lib/prefs';
@@ -26,11 +27,64 @@ export function PressableScale({ onPress, onLongPress, style, children, disabled
   );
 }
 
-// ---- Появяване (прозрачност + леко плъзгане) ----
-export function FadeIn({ delay = 0, children, style, dy = 10 }: { delay?: number; children: React.ReactNode; style?: StyleProp<ViewStyle>; dy?: number }) {
+// ---- Появяване (прозрачност + леко плъзгане; dx за хоризонтално) ----
+export function FadeIn({ delay = 0, children, style, dy = 10, dx = 0, duration = 320 }: { delay?: number; children: React.ReactNode; style?: StyleProp<ViewStyle>; dy?: number; dx?: number; duration?: number }) {
   const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.timing(v, { toValue: 1, duration: 320, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
-  return <Animated.View style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) }] }]}>{children}</Animated.View>;
+  useEffect(() => { Animated.timing(v, { toValue: 1, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
+  return (
+    <Animated.View style={[style, { opacity: v, transform: [
+      { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [dy, 0] }) },
+      { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [dx, 0] }) },
+    ] }]}>{children}</Animated.View>
+  );
+}
+
+// ---- „Изскачане“ (мащаб + прозрачност, с пружина) ----
+export function PopIn({ delay = 0, children, style, from = 0.6 }: { delay?: number; children: React.ReactNode; style?: StyleProp<ViewStyle>; from?: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const t = setTimeout(() => Animated.spring(v, { toValue: 1, useNativeDriver: true, speed: 14, bounciness: 9 }).start(), delay);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <Animated.View style={[style, { opacity: v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1] }), transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [from, 1] }) }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+// ---- Отблясък, който минава през елемент (за S tier, важни бутони) ----
+export function Shimmer({ width = 120, every = 3200, color = '#FFFFFF', opacity = 0.18, borderRadius = 0 }: { width?: number; every?: number; color?: string; opacity?: number; borderRadius?: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.delay(every),
+      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    loop.start(); return () => loop.stop();
+  }, []);
+  const hex = (a: number) => color + Math.round(a * 255).toString(16).padStart(2, '0');
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius }]}>
+      <Animated.View style={{ position: 'absolute', top: -20, bottom: -20, width: 60, transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [-80, width + 40] }) }, { rotate: '18deg' }] }}>
+        <LinearGradient colors={[hex(0), hex(opacity), hex(0)]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flex: 1 }} />
+      </Animated.View>
+    </View>
+  );
+}
+
+// ---- Бавно „дишане“ (за емблемата/сияния) ----
+export function Breathe({ children, style, min = 0.97, max = 1.03, duration = 2800 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; min?: number; max?: number; duration?: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(v, { toValue: 0, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+    ]));
+    loop.start(); return () => loop.stop();
+  }, []);
+  return <Animated.View style={[style, { transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [min, max] }) }] }]}>{children}</Animated.View>;
 }
 
 // ---- Лента, която се „пълни“ ----

@@ -11,7 +11,7 @@ fi
 
 cd app
 echo "→ Инсталирам нужните пакети..."
-npx expo install expo-clipboard react-native-safe-area-context expo-status-bar expo-image expo-linear-gradient react-native-svg @react-native-async-storage/async-storage expo-haptics expo-constants expo-splash-screen @sentry/react-native
+npx expo install expo-clipboard react-native-safe-area-context expo-status-bar expo-image expo-linear-gradient react-native-svg @react-native-async-storage/async-storage expo-haptics expo-constants expo-splash-screen @sentry/react-native expo-font @expo-google-fonts/cinzel
 
 echo "→ Копирам кода на приложението..."
 cp ../app-src/App.tsx ./App.tsx

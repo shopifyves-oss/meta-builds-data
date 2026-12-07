@@ -1,12 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Animated, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { toggleFavorite, usePrefs } from '../lib/prefs';
 import { classBySlug } from '../classes';
 import Icon from '../components/Icon';
 import { Image } from 'expo-image';
-import { FadeIn, PressableScale, success, tap } from '../components/anim';
+import { FadeIn, PopIn, PressableScale, Shimmer, success, tap } from '../components/anim';
 import { iconUrl } from '../data';
 import TalentTree from '../components/TalentTree';
 import CompareBuild from '../components/CompareBuild';
@@ -14,10 +14,12 @@ import RotationTab from '../components/RotationTab';
 import DungeonTalents from '../components/DungeonTalents';
 import Consumables from '../components/Consumables';
 import WhatChanged from '../components/WhatChanged';
+import { Backdrop, Corners, GoldButton, GoldDivider } from '../components/wow';
+import { useDungeonImages } from '../data';
 import { Card, Chip, ErrorBox, Loading, PctRow, Segmented, Tabs, fmtPct } from '../components/ui';
 import { Build, ModeData, SpecData, TreeData, useCdn } from '../data';
 import { slotNames, slotOrder, t } from '../strings';
-import { alpha, colors, font, mono, quality, radius, space } from '../theme';
+import { alpha, colors, display, font, mono, quality, radius, space } from '../theme';
 
 type Tab = 'talents' | 'rotation' | 'stats' | 'gear' | 'enchants' | 'players';
 type Group = 'class' | 'spec' | 'hero';
@@ -48,23 +50,32 @@ export default function SpecScreen({ cls, spec, onBack }: { cls: string; spec: s
   );
 }
 
-function Header({ c, specName, onBack, icon, children, specKey }: { c: { name: string; color: string }; specName: string; onBack: () => void; icon?: string; children?: React.ReactNode; specKey?: string }) {
+const ZERO = new Animated.Value(0);
+function Header({ c, specName, onBack, icon, children, specKey, scrollY }: { c: { name: string; color: string }; specName: string; onBack: () => void; icon?: string; children?: React.ReactNode; specKey?: string; scrollY?: Animated.Value }) {
+  const y = scrollY ?? ZERO;
+  const bgShift = y.interpolate({ inputRange: [-200, 0, 300], outputRange: [-80, 0, 110], extrapolate: 'clamp' });
+  const bgScale = y.interpolate({ inputRange: [-200, 0], outputRange: [1.35, 1], extrapolate: 'clamp' });
+  const headFade = y.interpolate({ inputRange: [0, 180], outputRange: [1, 0.35], extrapolate: 'clamp' });
   const [prefs] = usePrefs();
   const fav = !!specKey && prefs.favorites.includes(specKey);
+  const imgs = useDungeonImages(specKey);
   return (
-    <LinearGradient colors={[alpha(c.color, 0.32), alpha(c.color, 0.07), colors.bg]} locations={[0, 0.55, 1]} style={s.header}>
+    <View style={s.header}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { transform: [{ translateY: bgShift }, { scale: bgScale }] }]}>
+        <Backdrop images={imgs} height={460} tint={c.color} opacity={0.8} interval={9000} />
+      </Animated.View>
       {icon ? (
-        <View pointerEvents="none" style={s.bgIconWrap}>
+        <Animated.View pointerEvents="none" style={[s.bgIconWrap, { transform: [{ translateY: bgShift }, { scale: bgScale }] }]}>
           <Image source={{ uri: iconUrl(icon, 56) }} style={s.bgIcon} blurRadius={2} />
           <LinearGradient colors={['transparent', colors.bg]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
           <LinearGradient colors={[colors.bg, 'transparent']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-        </View>
+        </Animated.View>
       ) : null}
       <Pressable onPress={onBack} hitSlop={12}><Text style={s.back}>‹ {t.back}</Text></Pressable>
-      <View style={s.headRow}>
-        <View style={[s.specIconWrap, { shadowColor: c.color }]}>
+      <Animated.View style={[s.headRow, { opacity: headFade }]}>
+        <PopIn from={0.7} style={[s.specIconWrap, { shadowColor: c.color }]}>
           <Icon name={icon} size={60} border={c.color} fallback={specName} />
-        </View>
+        </PopIn>
         <View style={{ marginLeft: space(4), flex: 1 }}>
           <Text style={[s.className, { color: c.color }]}>{c.name}</Text>
           <Text style={s.title}>{specName}</Text>
@@ -74,9 +85,10 @@ function Header({ c, specName, onBack, icon, children, specKey }: { c: { name: s
             <Text style={[s.starText, fav && { color: colors.gold }]}>{fav ? '★' : '☆'}</Text>
           </PressableScale>
         ) : null}
-      </View>
+      </Animated.View>
       {children}
-    </LinearGradient>
+      <GoldDivider style={{ marginTop: space(4) }} color={c.color} gem={colors.gold} />
+    </View>
   );
 }
 
@@ -86,6 +98,12 @@ function SpecBody({ data, tree, c, specName, onBack }: { data: SpecData; tree?: 
   const [mode, setMode] = useState(modeKeys[0]);
   const [heroIdx, setHeroIdx] = useState(0);
   const [tab, setTab] = useState<Tab>('talents');
+  const scrollY = React.useRef(new Animated.Value(0)).current;
+  const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }), []);
+  const tabOrder: Tab[] = ['talents', 'rotation', 'stats', 'gear', 'enchants', 'players'];
+  const prevTab = React.useRef<Tab>('talents');
+  const tabDir = Math.sign(tabOrder.indexOf(tab) - tabOrder.indexOf(prevTab.current));
+  React.useEffect(() => { prevTab.current = tab; }, [tab]);
   const md: ModeData = data.modes[mode];
   const build: Build | undefined = md.builds[Math.min(heroIdx, md.builds.length - 1)];
   const isPvp = mode !== 'mplus';
@@ -93,8 +111,8 @@ function SpecBody({ data, tree, c, specName, onBack }: { data: SpecData; tree?: 
   const changeMode = (m: string) => { setMode(m); setHeroIdx(0); if (tab === 'rotation' && !data.modes[m]?.rotation) setTab('talents'); };
 
   return (
-    <ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: space(12) }}>
-      <Header c={c} specName={specName} onBack={onBack} icon={data.icon} specKey={data.id}>
+    <Animated.ScrollView stickyHeaderIndices={[1]} contentContainerStyle={{ paddingBottom: space(12) }} onScroll={onScroll} scrollEventThrottle={16}>
+      <Header c={c} specName={specName} onBack={onBack} icon={data.icon} specKey={data.id} scrollY={scrollY}>
         <View style={{ marginTop: space(5) }}>
           {pvpKeys.length > 0 && modeKeys.includes('mplus') ? (
             <Segmented accent={accent} value={isPvp ? 'pvp' : 'mplus'} onChange={(v) => changeMode(v === 'mplus' ? 'mplus' : pvpKeys[0])}
@@ -114,11 +132,11 @@ function SpecBody({ data, tree, c, specName, onBack }: { data: SpecData; tree?: 
         </View>
       </Header>
 
-      <View style={{ backgroundColor: colors.bg }}>
+      <View style={{ backgroundColor: 'rgba(7,9,14,0.94)' }}>
         <Tabs accent={accent} value={tab} onChange={setTab} options={(['talents', 'rotation', 'stats', 'gear', 'enchants', 'players'] as Tab[]).filter((k) => k !== 'rotation' || md.rotation).map((k) => ({ value: k, label: t.tabs[k] }))} />
       </View>
 
-      <FadeIn key={`${tab}-${mode}-${heroIdx}`} style={s.body}>
+      <FadeIn key={`${tab}-${mode}-${heroIdx}`} dx={tabDir * 28} dy={tabDir ? 0 : 10} style={s.body}>
         {build?.lowSample ? <Text style={s.warn}>⚠ {t.lowSample} ({build.players} {t.players})</Text> : null}
         {tab === 'talents' && md.changes ? <WhatChanged ch={md.changes} accent={accent} metricLabel={isPvp ? 'Avg rating of top 50' : 'Top 5% cutoff score'} /> : null}
         {tab === 'talents' && build ? <TalentsTab build={build} md={md} tree={tree} accent={accent} isPvp={isPvp} shareTitle={`${specName} ${c.name} ${modeLabel(mode)}`}
@@ -130,7 +148,7 @@ function SpecBody({ data, tree, c, specName, onBack }: { data: SpecData; tree?: 
         {tab === 'players' ? <PlayersTab md={md} /> : null}
         <Pressable onPress={() => Linking.openURL('https://raider.io')}><Text style={s.attr}>{t.attribution} · raider.io</Text></Pressable>
       </FadeIn>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -169,8 +187,9 @@ function TalentsTab({ build, md, tree, accent, isPvp, compare, shareTitle }: { b
 
   return (
     <>
-      <View style={[s.recCard, { borderColor: alpha(colors.gold, 0.35) }]}>
-        <LinearGradient colors={[alpha(colors.gold, 0.1), 'transparent']} style={StyleSheet.absoluteFill} />
+      <View style={[s.recCard, { borderColor: alpha(colors.gold, 0.5) }]}>
+        <LinearGradient colors={['rgba(60,44,14,0.55)', 'rgba(14,17,25,0.0)']} style={[StyleSheet.absoluteFill, { borderRadius: radius.md }]} />
+        <Corners size={22} />
         <View style={s.recHead}>
           <Icon name={build.heroIcon} size={40} round border={colors.gold} fallback={build.heroTree} />
           <View style={{ marginLeft: space(3), flex: 1 }}>
@@ -180,9 +199,7 @@ function TalentsTab({ build, md, tree, accent, isPvp, compare, shareTitle }: { b
         </View>
         <View style={s.importBox}><Text style={s.importText} numberOfLines={2}>{r.importString}</Text></View>
         <View style={{ flexDirection: 'row', marginTop: space(3) }}>
-          <PressableScale onPress={copy} haptic={false} scaleTo={0.96} style={[s.copyBtn, { flex: 1, marginTop: 0, backgroundColor: copied ? colors.good : colors.gold, shadowColor: copied ? colors.good : colors.gold }]}>
-            <Text style={s.copyText}>{copied ? `✓ ${t.copied}` : `⧉  ${t.copy}`}</Text>
-          </PressableScale>
+          <GoldButton onPress={copy} haptic={false} done={copied} label={copied ? `✓ ${t.copied}` : `⧉  ${t.copy}`} style={{ flex: 1 }} />
           <PressableScale onPress={share} scaleTo={0.92} style={s.shareBtn}>
             <Text style={s.shareText}>↗</Text>
           </PressableScale>
@@ -303,23 +320,23 @@ function PlayersTab({ md }: { md: ModeData }) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3) },
+  screen: { flex: 1, backgroundColor: 'transparent' },
+  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3), overflow: 'hidden' },
   back: { color: colors.muted, fontSize: font.body, marginBottom: space(4) },
   headRow: { flexDirection: 'row', alignItems: 'center' },
   specIconWrap: { shadowOpacity: 0.7, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, borderRadius: 12 },
   className: { fontSize: font.small, fontWeight: '800', letterSpacing: 2, textTransform: 'uppercase' },
-  title: { color: colors.text, fontSize: 34, fontWeight: '900', marginTop: 2, letterSpacing: -0.7 },
+  title: { color: colors.text, fontSize: 32, fontFamily: display.black, marginTop: 2, letterSpacing: 0.3 },
   sample: { marginTop: space(3) },
   sampleMain: { color: colors.text, fontSize: font.small, fontWeight: '700' },
   sampleSub: { color: colors.muted, fontSize: font.tiny, marginTop: 2 },
   body: { padding: space(4) },
   warn: { color: colors.warn, fontSize: font.small, marginBottom: space(3) },
-  recCard: { borderRadius: radius.lg, borderWidth: 1, padding: space(4), marginBottom: space(3), backgroundColor: colors.surface, overflow: 'hidden' },
+  recCard: { borderRadius: radius.md, borderWidth: 1, padding: space(4), marginBottom: space(3), backgroundColor: 'rgba(17,21,31,0.92)', shadowColor: colors.gold, shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
   recHead: { flexDirection: 'row', alignItems: 'center', marginBottom: space(3) },
   recKicker: { color: colors.gold, fontSize: font.tiny, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase' },
-  recTitle: { color: colors.text, fontSize: font.h2, fontWeight: '800', marginTop: 1 },
-  importBox: { backgroundColor: colors.bg, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, padding: space(3) },
+  recTitle: { color: colors.text, fontSize: font.h2 + 1, fontFamily: display.bold, marginTop: 2, letterSpacing: 0.3 },
+  importBox: { backgroundColor: 'rgba(5,6,10,0.85)', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, padding: space(3) },
   importText: { color: colors.muted, fontFamily: mono, fontSize: font.tiny },
   copyBtn: { marginTop: space(3), borderRadius: radius.md, paddingVertical: space(3) + 3, alignItems: 'center', shadowOpacity: 0.55, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   shareBtn: { width: 52, marginLeft: space(2), borderRadius: radius.md, borderWidth: 1, borderColor: alpha(colors.gold, 0.5), backgroundColor: alpha(colors.gold, 0.1), alignItems: 'center', justifyContent: 'center' },

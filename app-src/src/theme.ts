@@ -24,3 +24,5 @@ export const font = { title: 28, h2: 18, h3: 15, body: 14, small: 12, tiny: 11 }
 export const mono = 'Menlo';
 // Полупрозрачен вариант на цвят (#RRGGBB → #RRGGBBAA)
 export const alpha = (hex: string, a: number) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+// Шрифт за заглавия (Cinzel — в стила на Warcraft); зарежда се в App.tsx преди да се покаже приложението
+export const display = { bold: 'Cinzel_700Bold', black: 'Cinzel_900Black' };

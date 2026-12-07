@@ -7,7 +7,7 @@ import { Card } from '../components/ui';
 import { CDN_BASE } from '../config';
 import { setPrefs, usePrefs } from '../lib/prefs';
 import { t } from '../strings';
-import { colors, font, radius, space } from '../theme';
+import { colors, font, radius, space, display } from '../theme';
 
 const SOURCES = [
   { name: 'Raider.IO', what: 'Mythic+ score thresholds and character lookup', url: 'https://raider.io' },
@@ -123,7 +123,7 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   back: { color: colors.muted, fontSize: font.body, marginBottom: space(4) },
   kicker: { color: colors.gold, fontSize: font.tiny, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '800' },
-  title: { color: colors.text, fontSize: 28, fontWeight: '900', marginTop: space(1), marginBottom: space(5), letterSpacing: -0.5 },
+  title: { color: colors.text, fontSize: 28, fontFamily: display.black, marginTop: space(1), marginBottom: space(5), letterSpacing: 0.3 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   rowLabel: { color: colors.text, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.muted, fontSize: font.tiny, marginTop: 2 },

@@ -123,10 +123,44 @@ async function fetchMedia() {
   saveMedia();
 }
 
+// ---- Подземия от текущия M+ сезон + официалните им изображения (Blizzard API) ----
+async function fetchDungeons() {
+  const DYN = `namespace=dynamic-${R}`;
+  const file = path.join(CACHE, 'dungeons.json');
+  try {
+    const realms = await bnet(R, `/data/wow/connected-realm/index?${DYN}`);
+    const ids = (realms.connected_realms || []).map((r) => Number(String(r.href).match(/connected-realm\/(\d+)/)?.[1])).filter(Boolean);
+    let dungeonIds = [];
+    for (const cr of ids.slice(0, 5)) {
+      const lb = await bnet(R, `/data/wow/connected-realm/${cr}/mythic-leaderboard/index?${DYN}`).catch(() => null);
+      dungeonIds = (lb?.current_leaderboards || []).map((l) => l.id);
+      if (dungeonIds.length) break;
+    }
+    const out = [];
+    for (const id of dungeonIds) {
+      try {
+        const d = await bnet(R, `/data/wow/mythic-keystone/dungeon/${id}?${DYN}`);
+        const jid = d.dungeon?.id;
+        let image = null;
+        if (jid) {
+          const j = await bnet(R, `/data/wow/journal-instance/${jid}?${ST}`).catch(() => null);
+          const mid = j?.media?.id ?? jid;
+          const m = await bnet(R, `/data/wow/media/journal-instance/${mid}?${ST}`).catch(() => null);
+          image = (m?.assets || []).find((a) => a.key === 'tile')?.value || (m?.assets || [])[0]?.value || null;
+        }
+        out.push({ id, name: d.name, journalId: jid ?? null, image });
+      } catch (e) { log(`  подземие ${id}: ${e.message}`); }
+    }
+    if (out.length) fs.writeFileSync(file, JSON.stringify(out));
+    log(`Подземия: ${out.length} (с изображение: ${out.filter((x) => x.image).length})`);
+  } catch (e) { log(`Подземия: пропуснати (${e.message})`); }
+}
+
 async function main() {
   if (!(await blizzardToken())) throw new Error('Липсват Blizzard ключове в .env');
   await fetchTrees();
   await fetchMedia();
+  await fetchDungeons();
   const missing = Object.values(media.spell).filter((v) => !v).length;
   log(`\nГотово. Икони: заклинания ${Object.keys(media.spell).length} (без икона: ${missing}), предмети ${Object.keys(media.item).length}, спекове ${Object.keys(media.spec).length}.`);
 }
