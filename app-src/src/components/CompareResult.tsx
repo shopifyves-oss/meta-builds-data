@@ -4,6 +4,7 @@ import { Build, TreeData } from '../data';
 import { compareTalents, TalentDiff } from '../lib/compare';
 import { colors, font, radius, space } from '../theme';
 import Icon from './Icon';
+import { CountUp, FadeIn, Ring } from './anim';
 import TalentTree from './TalentTree';
 import { Card, Chip, Segmented, fmtPct } from './ui';
 
@@ -32,8 +33,13 @@ export default function CompareResult({ talents, builds, detectedHero, tree, ign
           </View>
         ) : null}
         <View style={s.scoreRow}>
-          <Text style={[s.score, { color: scoreColor }]}>{r.matchPct}%</Text>
-          <Text style={s.scoreText}>{r.coreHave} of {r.coreTotal} talents that most top players take</Text>
+          <Ring pct={r.matchPct} size={92} color={scoreColor}>
+            <CountUp value={r.matchPct} suffix="%" style={[s.score, { color: scoreColor }]} />
+          </Ring>
+          <View style={{ flex: 1, marginLeft: space(4) }}>
+            <Text style={s.scoreTitle}>{r.matchPct >= 90 ? 'Meta build' : r.matchPct >= 75 ? 'Close to meta' : 'Off-meta build'}</Text>
+            <Text style={s.scoreText}>{r.coreHave} of {r.coreTotal} talents that most top players take</Text>
+          </View>
         </View>
         <DiffList title="Missing — most top players take these" items={r.missing} color={colors.bad} />
         <DiffList title="Different choice — top players are split" items={r.differs} color={colors.warn} />
@@ -70,8 +76,9 @@ function DiffList({ title, items, color, rare }: { title: string; items: TalentD
 
 const s = StyleSheet.create({
   scoreRow: { flexDirection: 'row', alignItems: 'center' },
-  score: { fontSize: 40, fontWeight: '800', marginRight: space(3), fontVariant: ['tabular-nums'] },
-  scoreText: { color: colors.muted, fontSize: font.small, flex: 1 },
+  score: { fontSize: 24, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  scoreTitle: { color: colors.text, fontSize: font.h3, fontWeight: '800', marginBottom: 3 },
+  scoreText: { color: colors.muted, fontSize: font.small },
   listTitle: { fontSize: font.tiny, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: space(2) },
   diffRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5 },
   diffName: { color: colors.text, fontSize: font.body, flex: 1, marginLeft: space(3) },

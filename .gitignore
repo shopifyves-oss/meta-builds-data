@@ -8,3 +8,4 @@ _to_delete/
 *.log
 Claude outputs/
 cdn-url.txt
+sentry-dsn.txt

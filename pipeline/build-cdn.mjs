@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, args, log } from './lib.mjs';
 import { decodeLoadout } from './talent-string.mjs';
+import { loadHistory, saveHistory, record, changesFor, tierList, TRACKED } from './meta-trends.mjs';
 
 const opt = args({ region: 'us', out: 'public/v1', minSample: 10 });
 const OUT = path.join(ROOT, opt.out);
@@ -94,6 +95,22 @@ for (const mode of ['mplus', 'pvp']) {
   }
 }
 
+// ---- История → "Какво се промени" и Tier list ----
+const talentMap = new Map();
+for (const t of Object.values(trees)) for (const n of [...(t.class || []), ...(t.spec || []), ...(t.hero || []).flatMap((h) => h.nodes)]) for (const e of n.entries || []) talentMap.set(e.talentId, { name: e.name, icon: sp(e.spellId) });
+const history = record(await loadHistory(CACHE), specs);
+saveHistory(CACHE, history);
+for (const s of Object.values(specs)) for (const mode of TRACKED) {
+  if (!s.modes[mode]) continue;
+  const c = changesFor(history[s.id]?.[mode], s.modes[mode], (id) => talentMap.get(id));
+  if (c) s.modes[mode].changes = c;
+}
+const tiers = { mplus: tierList(specs, 'mplus'), 'pvp-shuffle': tierList(specs, 'pvp-shuffle') };
+const shifts = Object.values(specs).flatMap((s) => TRACKED.map((mode) => ({ s, mode, c: s.modes[mode]?.changes })))
+  .filter((x) => x.c?.since && x.c.score >= 8)
+  .sort((a, b) => b.c.score - a.c.score).slice(0, 12)
+  .map(({ s, mode, c }) => ({ id: s.id, mode, score: c.score, since: c.since, topChanged: c.topChanged, lead: c.rising[0] || c.falling[0] || null, hero: c.hero.find((h) => Math.abs(h.delta) >= 8) || null }));
+
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'specs'), { recursive: true });
 fs.mkdirSync(path.join(OUT, 'trees'), { recursive: true });
@@ -102,16 +119,17 @@ const write = (rel, obj) => { const s = JSON.stringify(obj); fs.writeFileSync(pa
 
 // Кратък подпис на мета билда (най-популярния hero tree + препоръчания string) → приложението разбира кога метата се е сменила
 const sig = (b) => { if (!b) return undefined; const core = b.talents.filter((t) => t.pct >= 50).map((t) => `${t.id}:${t.rank}`).sort().join(','); const str = `${b.heroTree}|${core}`; let h = 0; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
-const index = { version: 1, generatedAt: new Date().toISOString(), region: opt.region, specs: [] };
+const index = { version: 1, generatedAt: new Date().toISOString(), region: opt.region, specs: [], tiers, shifts };
 for (const s of Object.values(specs)) {
   const icon = media.spec[s.specId] || undefined;
   write(`specs/${s.id}.json`, { ...s, icon, classIcon: media.cls[s.classId] || undefined, hasTree: !!trees[s.specId] });
   index.specs.push({
     id: s.id, class: s.class, spec: s.spec, specId: s.specId, classId: s.classId, icon, classIcon: media.cls[s.classId] || undefined,
-    modes: Object.fromEntries(Object.entries(s.modes).map(([k, m]) => [k, { sampleSize: m.meta.sampleSize, updated: m.meta.updated, sig: sig(m.builds[0]), heroTrees: m.builds.map((b) => ({ name: b.heroTree, pct: b.pct, icon: b.heroIcon })) }])),
+    modes: Object.fromEntries(Object.entries(s.modes).map(([k, m]) => [k, { sampleSize: m.meta.sampleSize, updated: m.meta.updated, sig: sig(m.builds[0]), heroTrees: m.builds.map((b) => ({ name: b.heroTree, pct: b.pct, icon: b.heroIcon })), shift: m.changes?.since ? m.changes.score : undefined }])),
   });
 }
 write('index.json', index);
+write('history.json', history);
 for (const t of Object.values(trees)) {
   const heroIds = new Set(t.hero.flatMap((h) => h.nodes.map((n) => n.id)));
   // без празния възел за избор на hero tree и без hero възлите, които Blizzard добавя и в дървото на спека/класа
@@ -188,5 +206,18 @@ for (const [classId, list] of byClass) {
   write(`classes/${classId}.json`, { classId, nodes: nodes.map((n) => [n.id, n.maxRank, n.entries]), specs: specInfo });
 }
 
-fs.writeFileSync(path.join(ROOT, 'public', 'index.html'), '<!doctype html><meta charset="utf-8"><title>Meta Builds data</title><p>Meta Builds data CDN. Data from Raider.IO and Blizzard Entertainment. See <a href="v1/index.json">v1/index.json</a>.</p>');
+// Privacy policy (линк за App Store / Google Play)
+fs.writeFileSync(path.join(ROOT, 'public', 'privacy.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Azeroth — Privacy Policy</title>
+<style>body{font:16px/1.6 -apple-system,system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;background:#090B10;color:#ECEFF6}h1{color:#E9C46A}h2{margin-top:28px;font-size:18px}p{color:#C3C9D6}</style></head><body>
+<h1>Project Azeroth — Privacy Policy</h1><p><em>Last updated: December 2026</em></p>
+<h2>What we collect</h2><p>No personal data. Project Azeroth has no user accounts, does not use analytics or advertising trackers, and does not sell or share personal data.</p>
+<h2>Data stored on your device</h2><p>Characters you save, your favorite specs and your settings are stored only on your phone. Deleting the app deletes them.</p>
+<h2>Character lookup</h2><p>When you use “Check my character”, the character name, realm and region you enter are sent to Raider.IO (raider.io) to retrieve public game data. Raider.IO's own privacy policy applies to that request.</p>
+<h2>Build data</h2><p>Meta builds, talents, gear and rotations are downloaded from this data server (GitHub Pages). These requests contain no personal information. Game icons are loaded from Blizzard's servers. Talent import strings you paste are processed on your phone and are not sent anywhere.</p>
+<h2>Crash reports</h2><p>If the app crashes, an anonymous technical report (error details, app version, device model and OS version) is sent to Sentry (sentry.io) so we can fix the bug. It contains no names, accounts, characters or IP-based location.</p>
+<h2>Children</h2><p>The app is not directed to children under 13.</p>
+<h2>Not affiliated</h2><p>Project Azeroth is a fan-made app and is not affiliated with or endorsed by Blizzard Entertainment, Raider.IO or Warcraft Logs. World of Warcraft is a trademark of Blizzard Entertainment, Inc.</p>
+</body></html>`);
+
+fs.writeFileSync(path.join(ROOT, 'public', 'index.html'), '<!doctype html><meta charset="utf-8"><title>Project Azeroth data</title><p>Project Azeroth data CDN. Data from Raider.IO and Blizzard Entertainment. See <a href="v1/index.json">v1/index.json</a>.</p>');
 log(`CDN: ${Object.keys(specs).length} спека, ${Object.keys(trees).length} дървета, ${Math.round(bytes / 1024)} KB общо (скрити малки извадки: ${skipped}) → ${path.relative(ROOT, OUT)}`);

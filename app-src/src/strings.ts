@@ -1,6 +1,6 @@
 // Всички текстове на едно място — за лесен превод.
 export const t = {
-  appName: 'Meta Builds',
+  appName: 'Project Azeroth',
   appTagline: 'What the top players actually run',
   season: 'Midnight · Season 2',
   classes: 'Classes',

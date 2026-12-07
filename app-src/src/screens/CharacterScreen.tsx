@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, Te
 import { classBySlug } from '../classes';
 import CompareResult from '../components/CompareResult';
 import Icon from '../components/Icon';
+import { CountUp, FadeIn, PressableScale } from '../components/anim';
 import { Card, Segmented, fmtPct } from '../components/ui';
 import { IndexData, SpecData, TreeData, useCdn } from '../data';
 import { charKey, removeChar, saveChar, updateCharIfSaved, useMyChars } from '../lib/myChars';
@@ -64,9 +65,9 @@ export default function CharacterScreen({ onBack, onOpenSpec, initial, onSearche
         </View>
         <TextInput value={name} onChangeText={setName} placeholder="Character name" placeholderTextColor={colors.faint} style={s.input} autoCapitalize="words" autoCorrect={false} returnKeyType="next" />
         <TextInput value={realm} onChangeText={setRealm} placeholder="Realm (e.g. Area 52)" placeholderTextColor={colors.faint} style={s.input} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => search()} />
-        <Pressable onPress={() => search()} style={({ pressed }) => [s.searchBtn, { opacity: pressed || loading ? 0.8 : 1 }]}>
+        <PressableScale onPress={() => search()} style={[s.searchBtn, { opacity: loading ? 0.8 : 1 }]}>
           {loading ? <ActivityIndicator color="#14110A" /> : <Text style={s.searchText}>Check character</Text>}
-        </Pressable>
+        </PressableScale>
         {error ? <Text style={s.error}>{error}</Text> : null}
       </LinearGradient>
       {profile ? <Report profile={profile} region={initial?.region ?? region} realmInput={initial?.realm ?? realm} onOpenSpec={onOpenSpec} /> : null}
@@ -106,7 +107,7 @@ function Report({ profile: p, region, realmInput, onOpenSpec }: { profile: Profi
   const missingEnchants = gear.filter((g) => g.enchantStatus === 'missing').length;
 
   return (
-    <View style={{ padding: space(4) }}>
+    <FadeIn style={{ padding: space(4) }}>
       <View style={[s.charCard, { borderColor: alpha(accent, 0.4) }]}>
         {p.thumbnail_url ? <Image source={{ uri: p.thumbnail_url }} style={s.avatar} /> : <View style={[s.avatar, { backgroundColor: colors.surface2 }]} />}
         <View style={{ flex: 1, marginLeft: space(3) }}>
@@ -115,13 +116,13 @@ function Report({ profile: p, region, realmInput, onOpenSpec }: { profile: Profi
           <Text style={s.charRealm}>{p.realm} · {p.region.toUpperCase()}{p.gear ? ` · ilvl ${p.gear.item_level_equipped}` : ''}</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={s.scoreBig}>{score}</Text>
+          <CountUp value={score} style={s.scoreBig} />
           <Text style={s.scoreLabel}>M+ score</Text>
         </View>
       </View>
-      <Pressable onPress={() => (saved ? removeChar(who) : saveChar(entry()))} style={[s.saveBtn, saved && { borderColor: colors.gold, backgroundColor: alpha(colors.gold, 0.1) }]}>
+      <PressableScale onPress={() => (saved ? removeChar(who) : saveChar(entry()))} style={[s.saveBtn, saved && { borderColor: colors.gold, backgroundColor: alpha(colors.gold, 0.1) }]}>
         <Text style={[s.saveText, saved && { color: colors.gold }]}>{saved ? '★ Saved to My characters — tap to remove' : '☆ Save to My characters'}</Text>
-      </Pressable>
+      </PressableScale>
 
       {md?.meta.cutoffScore ? (
         <View style={[s.banner, { borderColor: score >= md.meta.cutoffScore ? colors.good : colors.border }]}>
@@ -166,7 +167,7 @@ function Report({ profile: p, region, realmInput, onOpenSpec }: { profile: Profi
         </Pressable>
       ) : null}
       {p.profile_url ? <Pressable onPress={() => Linking.openURL(p.profile_url!)}><Text style={s.attr}>Character data from Raider.IO · view profile</Text></Pressable> : null}
-    </View>
+    </FadeIn>
   );
 }
 
@@ -177,7 +178,7 @@ const s = StyleSheet.create({
   kicker: { color: colors.gold, fontSize: font.tiny, letterSpacing: 2, textTransform: 'uppercase', fontWeight: '800' },
   title: { color: colors.text, fontSize: 26, fontWeight: '800', marginTop: space(1), letterSpacing: -0.3 },
   input: { marginTop: space(3), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space(4), paddingVertical: space(3), color: colors.text, fontSize: font.body },
-  searchBtn: { marginTop: space(4), backgroundColor: colors.gold, borderRadius: radius.md, paddingVertical: space(3) + 2, alignItems: 'center' },
+  searchBtn: { marginTop: space(4), backgroundColor: colors.gold, borderRadius: radius.md, paddingVertical: space(3) + 3, alignItems: 'center', shadowColor: colors.gold, shadowOpacity: 0.5, shadowRadius: 14, shadowOffset: { width: 0, height: 4 } },
   searchText: { color: '#14110A', fontWeight: '800', fontSize: font.body },
   error: { color: colors.bad, fontSize: font.small, marginTop: space(3) },
   charCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderRadius: radius.lg, padding: space(3), marginBottom: space(3) },

@@ -1,5 +1,6 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { AnimatedBar, PressableScale, SkeletonCards, tap } from './anim';
 import { colors, font, radius, space } from '../theme';
 import Icon from './Icon';
 
@@ -35,22 +36,24 @@ export function PctRow({ label, pct, accent, sub, strong, valueText, icon, iconF
           {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
           <Text style={[s.rowPct, strong && { color: colors.text }]}>{valueText ?? fmtPct(pct)}</Text>
         </View>
-        <View style={s.track}>
-          <View style={[s.fill, { width: `${Math.max(2, Math.min(100, pct))}%` as `${number}%`, backgroundColor: accent, opacity: strong ? 1 : 0.55 }]} />
-        </View>
+        <AnimatedBar pct={pct} color={accent} opacity={strong ? 1 : 0.55} />
       </View>
     </View>
   );
 }
 
-export function Loading({ text }: { text?: string }) {
-  return <View style={{ padding: space(10), alignItems: 'center' }}><Text style={{ color: colors.muted }}>{text ?? 'Loading…'}</Text></View>;
+export function Loading(_: { text?: string }) {
+  return <SkeletonCards />;
 }
 export function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <View style={{ padding: space(8), alignItems: 'center' }}>
       <Text style={{ color: colors.text, fontWeight: '700', fontSize: font.h3 }}>Can't load data</Text>
-      <Text style={{ color: colors.muted, fontSize: font.small, marginTop: space(2), textAlign: 'center' }}>Check your internet connection. ({message})</Text>
+      <Text style={{ color: colors.muted, fontSize: font.small, marginTop: space(2), textAlign: 'center', lineHeight: 19 }}>
+        {message === 'No internet connection'
+          ? "You're offline and this page isn't saved on your phone yet. Connect to the internet and tap Retry."
+          : message}
+      </Text>
       <Pressable onPress={onRetry} style={{ marginTop: space(4), paddingVertical: space(2), paddingHorizontal: space(5), borderRadius: radius.md, borderWidth: 1, borderColor: colors.border }}>
         <Text style={{ color: colors.text, fontWeight: '600' }}>Retry</Text>
       </Pressable>
@@ -59,13 +62,21 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry: () =>
 }
 
 export function Segmented<T extends string>({ options, value, onChange, accent }: { options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; accent: string }) {
+  const [w, setW] = useState(0);
+  const idx = Math.max(0, options.findIndex((o) => o.value === value));
+  const x = useRef(new Animated.Value(idx)).current;
+  useEffect(() => { Animated.spring(x, { toValue: idx, useNativeDriver: true, speed: 18, bounciness: 7 }).start(); }, [idx]);
+  const itemW = w ? (w - 6) / options.length : 0;
   return (
-    <View style={s.seg}>
+    <View style={s.seg} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {itemW ? (
+        <Animated.View style={[s.segThumb, { width: itemW, borderColor: accent, shadowColor: accent, transform: [{ translateX: Animated.multiply(x, itemW) }] }]} />
+      ) : null}
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} onPress={() => onChange(o.value)} style={[s.segItem, on && { backgroundColor: colors.surface2, borderColor: accent }]}>
-            <Text style={[s.segText, on && { color: colors.text, fontWeight: '600' }]}>{o.label}</Text>
+          <Pressable key={o.value} onPress={() => { if (!on) { tap(); onChange(o.value); } }} style={s.segItem}>
+            <Text style={[s.segText, on && { color: colors.text, fontWeight: '700' }]} numberOfLines={1}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -79,7 +90,7 @@ export function Tabs<T extends string>({ options, value, onChange, accent }: { o
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable key={o.value} onPress={() => onChange(o.value)} style={[s.tab, on && { borderBottomColor: accent }]}>
+          <Pressable key={o.value} onPress={() => { if (!on) { tap(); onChange(o.value); } }} style={[s.tab, on && { borderBottomColor: accent }]}>
             <Text style={[s.tabText, on && { color: colors.text, fontWeight: '600' }]}>{o.label}</Text>
           </Pressable>
         );
@@ -90,18 +101,18 @@ export function Tabs<T extends string>({ options, value, onChange, accent }: { o
 
 export function Chip({ label, sub, on, accent, onPress, warn, icon }: { label: string; sub?: string; on?: boolean; accent: string; onPress?: () => void; warn?: boolean; icon?: string }) {
   return (
-    <Pressable onPress={onPress} style={[s.chip, on && { borderColor: accent, backgroundColor: colors.surface2 }]}>
+    <PressableScale onPress={onPress} scaleTo={0.94} style={[s.chip, on && { borderColor: accent, backgroundColor: colors.surface2, shadowColor: accent, shadowOpacity: 0.45, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } }]}>
       {icon !== undefined ? <View style={{ marginRight: space(2), alignSelf: 'center' }}><Icon name={icon} size={20} round fallback={label} border={on ? accent : colors.border} /></View> : null}
       <Text style={[s.chipText, on && { color: colors.text }]}>{label}</Text>
       {sub ? <Text style={[s.chipSub, on && { color: accent }, warn && { color: colors.warn }]}>{sub}</Text> : null}
-    </Pressable>
+    </PressableScale>
   );
 }
 
 export const fmtPct = (p: number) => `${p >= 10 || p === 0 ? Math.round(p) : p.toFixed(1)}%`;
 
 const s = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space(4), marginBottom: space(3) },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, borderTopColor: '#2F3850', padding: space(4), marginBottom: space(3), shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: space(3) },
   cardTitle: { color: colors.text, fontSize: font.h3, fontWeight: '700' },
   cardHint: { color: colors.muted, fontSize: font.small, marginTop: 2 },
@@ -113,10 +124,11 @@ const s = StyleSheet.create({
   track: { height: 4, borderRadius: 2, backgroundColor: colors.surface2, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },
   seg: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radius.md, padding: 3, borderWidth: 1, borderColor: colors.border },
-  segItem: { flex: 1, paddingVertical: space(2), borderRadius: radius.sm, alignItems: 'center', borderWidth: 1, borderColor: 'transparent' },
+  segItem: { flex: 1, paddingVertical: space(2) + 1, borderRadius: radius.sm, alignItems: 'center' },
+  segThumb: { position: 'absolute', top: 3, left: 3, bottom: 3, borderRadius: radius.sm, backgroundColor: colors.surface2, borderWidth: 1, shadowOpacity: 0.5, shadowRadius: 8, shadowOffset: { width: 0, height: 0 } },
   segText: { color: colors.muted, fontSize: font.body },
   tabs: { paddingHorizontal: space(4), borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.bg, flexGrow: 1 },
-  tab: { paddingVertical: space(3), marginRight: space(5), borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tab: { paddingVertical: space(3), marginRight: space(5), borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
   tabText: { color: colors.muted, fontSize: font.body },
   chip: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: radius.md, paddingVertical: space(2), paddingHorizontal: space(3), marginRight: space(2), flexDirection: 'row', alignItems: 'center' },
   chipText: { color: colors.muted, fontSize: font.body, fontWeight: '600' },

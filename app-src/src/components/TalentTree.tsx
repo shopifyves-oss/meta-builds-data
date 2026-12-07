@@ -1,10 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { tap } from './anim';
 import Svg, { Line } from 'react-native-svg';
 import { Talent, TreeNode } from '../data';
 import { alpha, colors, font, radius, space } from '../theme';
 import Icon from './Icon';
 import { fmtPct } from './ui';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 // Позиции: решетката от играта (display row/col), иначе raw x/y.
 function layout(nodes: TreeNode[]) {
@@ -22,6 +25,8 @@ function layout(nodes: TreeNode[]) {
 export default function TalentTree({ nodes, talents, accent, mine }: { nodes: TreeNode[]; talents: Talent[]; accent: string; mine?: Map<number, number> }) {
   const [w, setW] = useState(0);
   const [sel, setSel] = useState<number | null>(null);
+  const appear = useRef(new Animated.Value(0)).current;
+  useEffect(() => { appear.setValue(0); Animated.timing(appear, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [nodes, mine]);
 
   const pctById = useMemo(() => {
     const m = new Map<number, number>();
@@ -72,14 +77,16 @@ export default function TalentTree({ nodes, talents, accent, mine }: { nodes: Tr
                 else { tier = 'off'; border = colors.border; }
               }
               return (
-                <Pressable key={n.id} onPress={() => setSel(sel === n.id ? null : n.id)} hitSlop={4}
-                  style={{ position: 'absolute', left: cx - size / 2, top: cy - size / 2, width: size, alignItems: 'center' }}>
+                <AnimatedPressable key={n.id} onPress={() => { tap(); setSel(sel === n.id ? null : n.id); }} hitSlop={4}
+                  style={{ position: 'absolute', left: cx - size / 2, top: cy - size / 2, width: size, alignItems: 'center',
+                    opacity: appear.interpolate({ inputRange: [0, Math.min(0.9, L.gy[i] / L.rows * 0.7), 1], outputRange: [0, 0, 1], extrapolate: 'clamp' }),
+                    transform: [{ scale: appear.interpolate({ inputRange: [0, Math.min(0.9, L.gy[i] / L.rows * 0.7), 1], outputRange: [0.6, 0.6, 1], extrapolate: 'clamp' }) }] }}>
                   <View style={[tier === 'core' && !mine && { shadowColor: colors.gold, shadowOpacity: 0.6, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } }, sel === n.id && s.selRing]}>
                     <Icon name={top?.icon} size={size} border={border} round={false} fallback={top?.name} dim={tier === 'off' ? 0.28 : tier === 'flex' ? 0.85 : 1} />
                     {n.choice ? <View style={[s.choice, { borderColor: border }]} /> : null}
                   </View>
                   {p >= 5 && p < 95 ? <Text style={[s.pct, { color: tier === 'core' ? colors.gold : colors.muted }]}>{Math.round(p)}%</Text> : null}
-                </Pressable>
+                </AnimatedPressable>
               );
             })}
           </>
